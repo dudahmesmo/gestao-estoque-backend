@@ -1,0 +1,39 @@
+package br.unisul.a3sdm.gestao_estoque_backend.dto;
+
+public class CategoriaDTO {
+    private Long id;
+    private String nome;
+
+    // Construtores
+    public CategoriaDTO() {}
+
+    public CategoriaDTO(Long id, String nome) {
+        this.id = id;
+        this.nome = nome;
+    }
+
+    // Getters e Setters
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public String getNome() {
+        return nome;
+    }
+
+    public void setNome(String nome) {
+        this.nome = nome;
+    }
+
+    @Override
+    public String toString() {
+        return "CategoriaDTO{" +
+                "id=" + id +
+                ", nome='" + nome + '\'' +
+                '}';
+    }
+}
