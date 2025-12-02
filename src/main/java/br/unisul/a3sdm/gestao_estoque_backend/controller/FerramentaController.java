@@ -52,25 +52,32 @@ public class FerramentaController {
                 return ResponseEntity.badRequest().body("ALERTA: Não é permitido preço negativo.");
             }
 
-            if (ferramenta.getCategoria() != null && ferramenta.getCategoria().getNome() != null) {
-                String nomeCategoria = ferramenta.getCategoria().getNome();
-                
-                Optional<Categoria> categoriaExistente = categoriaService.findByNome(nomeCategoria); 
-                
+            // Validação da quantidade em estoque
+            if (ferramenta.getQuantidadeEstoque() != null && ferramenta.getQuantidadeEstoque() < 0) {
+                return ResponseEntity.badRequest().body("ALERTA: Quantidade em estoque não pode ser negativa.");
+            }
+
+            // Validação e processamento da categoria (usando ID)
+            if (ferramenta.getCategoria() != null && ferramenta.getCategoria().getId() != null) {
+                Optional<Categoria> categoriaExistente = categoriaService.findById(ferramenta.getCategoria().getId());
                 if (categoriaExistente.isPresent()) {
                     ferramenta.setCategoria(categoriaExistente.get());
                 } else {
-                    return ResponseEntity.badRequest().body("Categoria não encontrada com nome: " + nomeCategoria);
+                    return ResponseEntity.badRequest().body("Categoria não encontrada com ID: " + ferramenta.getCategoria().getId());
                 }
             } else {
-                 ferramenta.setCategoria(null);
+                ferramenta.setCategoria(null);
+            }
+
+            // Garante valores padrão
+            if (ferramenta.getDisponivel() == null) {
+                ferramenta.setDisponivel(true);
             }
 
             Ferramenta savedFerramenta = ferramentaRepository.save(ferramenta);
             return ResponseEntity.status(HttpStatus.CREATED).body(savedFerramenta);
 
         } catch (Exception e) {
-            // Mensagem de erro
             System.err.println("Erro no cadastro de Ferramenta: " + e.getMessage());
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -82,7 +89,7 @@ public class FerramentaController {
     @PutMapping("/{id}")
     public ResponseEntity<?> updateFerramenta(@PathVariable Long id, @RequestBody Ferramenta ferramentaAtualizada) {
         try {
-            Optional<Ferramenta> ferramentaExistente = ferramentaRepository.findById(id);
+            Optional<Ferramenta> ferramentaExistente = ferramentaRepository.findByIdWithCategoria(id);
             if (ferramentaExistente.isEmpty()) {
                 return ResponseEntity.notFound().build();
             }
@@ -104,6 +111,9 @@ public class FerramentaController {
             }
             
             if (ferramentaAtualizada.getQuantidadeEstoque() != null) {
+                if (ferramentaAtualizada.getQuantidadeEstoque() < 0) {
+                    return ResponseEntity.badRequest().body("ALERTA: Quantidade em estoque não pode ser negativa.");
+                }
                 ferramenta.setQuantidadeEstoque(ferramentaAtualizada.getQuantidadeEstoque());
             }
             if (ferramentaAtualizada.getQuantidadeMinimaEstoque() != null) {
@@ -117,19 +127,16 @@ public class FerramentaController {
             }
 
             // Validação e atualização da categoria
-            if (ferramentaAtualizada.getCategoria() != null && ferramentaAtualizada.getCategoria().getNome() != null) {
-                String nomeCategoria = ferramentaAtualizada.getCategoria().getNome();
-                Optional<Categoria> categoriaExistente = categoriaService.findByNome(nomeCategoria); 
-
+            if (ferramentaAtualizada.getCategoria() != null && ferramentaAtualizada.getCategoria().getId() != null) {
+                Optional<Categoria> categoriaExistente = categoriaService.findById(ferramentaAtualizada.getCategoria().getId());
                 if (categoriaExistente.isPresent()) {
                     ferramenta.setCategoria(categoriaExistente.get());
                 } else {
-                    return ResponseEntity.badRequest().body("Categoria não encontrada com nome: " + nomeCategoria);
+                    return ResponseEntity.badRequest().body("Categoria não encontrada com ID: " + ferramentaAtualizada.getCategoria().getId());
                 }
             } else {
                 ferramenta.setCategoria(null);
             }
-
 
             Ferramenta ferramentaSalva = ferramentaRepository.save(ferramenta);
             return ResponseEntity.ok(ferramentaSalva);
@@ -144,26 +151,31 @@ public class FerramentaController {
     @PutMapping("/devolver/{id}")
     public ResponseEntity<?> registrarDevolucao(@PathVariable Long id) {
         try {
-            Ferramenta ferramenta = ferramentaService.devolverFerramenta(id);
-            return ResponseEntity.ok("Devolução registrada com sucesso para: " + ferramenta.getNome());
-        } catch (IllegalArgumentException e) {
+            ferramentaService.aumentarEstoque(id);
+            Optional<Ferramenta> ferramenta = ferramentaRepository.findByIdWithCategoria(id);
+            if (ferramenta.isPresent()) {
+                return ResponseEntity.ok("Devolução registrada com sucesso para: " + ferramenta.get().getNome());
+            } else {
+                return ResponseEntity.notFound().build();
+            }
+        } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Erro ao registrar devolução: " + e.getMessage());
         }
     }
 
-
-    // 4. LISTAR TODOS (GET)
+    // 4. LISTAR TODOS COM CATEGORIA (GET) - USANDO JOIN FETCH
     @GetMapping
     public ResponseEntity<List<Ferramenta>> getAllFerramentas() {
-        return ResponseEntity.ok(ferramentaRepository.findAll());
+        List<Ferramenta> ferramentas = ferramentaRepository.findAllWithCategoria();
+        return ResponseEntity.ok(ferramentas);
     }
 
-    // 5. BUSCAR POR ID (GET)
+    // 5. BUSCAR POR ID COM CATEGORIA (GET) - USANDO JOIN FETCH
     @GetMapping("/{id}")
     public ResponseEntity<Ferramenta> getFerramentaById(@PathVariable Long id) {
-        Optional<Ferramenta> ferramenta = ferramentaRepository.findById(id);
+        Optional<Ferramenta> ferramenta = ferramentaRepository.findByIdWithCategoria(id);
         return ferramenta.map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
     }
 
@@ -178,13 +190,53 @@ public class FerramentaController {
         return ResponseEntity.ok("Ferramenta excluída com sucesso!");
     }
 
-    // 7. LISTAR DISPONÍVEIS (GET)
+    // 7. LISTAR DISPONÍVEIS COM CATEGORIA (GET) - USANDO JOIN FETCH
     @GetMapping("/disponiveis")
     public ResponseEntity<List<Ferramenta>> getFerramentasDisponiveis() {
-        return ResponseEntity.ok(ferramentaRepository.findByDisponivelTrue());
+        List<Ferramenta> ferramentas = ferramentaRepository.findDisponiveisWithCategoria();
+        return ResponseEntity.ok(ferramentas);
     }
 
-    // 8. RELATÓRIO ALERTA DEVEDORES (GET) 
+    // 8. BUSCAR POR MARCA COM CATEGORIA (GET) - USANDO JOIN FETCH
+    @GetMapping("/buscar/marca/{marca}")
+    public ResponseEntity<List<Ferramenta>> getFerramentasPorMarca(@PathVariable String marca) {
+        List<Ferramenta> ferramentas = ferramentaRepository.findByMarcaWithCategoria(marca);
+        return ResponseEntity.ok(ferramentas);
+    }
+
+    // 9. BUSCAR POR CATEGORIA (GET)
+    @GetMapping("/buscar/categoria/{categoriaId}")
+    public ResponseEntity<List<Ferramenta>> getFerramentasPorCategoria(@PathVariable Long categoriaId) {
+        List<Ferramenta> ferramentas = ferramentaRepository.findByCategoriaId(categoriaId);
+        return ResponseEntity.ok(ferramentas);
+    }
+
+    // 10. FERRAMENTAS SEM CATEGORIA (GET)
+    @GetMapping("/sem-categoria")
+    public ResponseEntity<List<Ferramenta>> getFerramentasSemCategoria() {
+        List<Ferramenta> ferramentas = ferramentaRepository.findByCategoriaIsNull();
+        return ResponseEntity.ok(ferramentas);
+    }
+
+    // 11. REGISTRAR EMPRÉSTIMO (DIMINUIR ESTOQUE)
+    @PutMapping("/emprestar/{id}")
+    public ResponseEntity<?> registrarEmprestimo(@PathVariable Long id) {
+        try {
+            ferramentaService.diminuirEstoque(id);
+            Optional<Ferramenta> ferramenta = ferramentaRepository.findByIdWithCategoria(id);
+            if (ferramenta.isPresent()) {
+                return ResponseEntity.ok("Empréstimo registrado com sucesso para: " + ferramenta.get().getNome());
+            } else {
+                return ResponseEntity.notFound().build();
+            }
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Erro ao registrar empréstimo: " + e.getMessage());
+        }
+    }
+
+    // 12. RELATÓRIO ALERTA DEVEDORES (GET) 
     @GetMapping("/alerta-devedores")
     public ResponseEntity<Void> getFerramentasComAlertaDevedor() {
         return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)
@@ -192,7 +244,7 @@ public class FerramentaController {
                 .build();
     }
 
-    // 9. RELATÓRIO CUSTO TOTAL (GET)
+    // 13. RELATÓRIO CUSTO TOTAL (GET)
     @GetMapping("/relatorios/custo-total")
     public ResponseEntity<Map<String, Object>> getCustoTotalEstoque() {
         try {
@@ -205,9 +257,38 @@ public class FerramentaController {
         }
     }
 
-    // RELATÓRIO QUANTIDADE POR CATEGORIA (GET)
+    // 14. RELATÓRIO QUANTIDADE POR CATEGORIA (GET)
     @GetMapping("/relatorios/quantidade-por-categoria")
-    public List<Object[]> getQuantidadeProdutosPorCategoria() {
-        return ferramentaRepository.findQuantidadeProdutosPorCategoria();
+    public ResponseEntity<List<Object[]>> getQuantidadeProdutosPorCategoria() {
+        List<Object[]> resultado = ferramentaRepository.findQuantidadeProdutosPorCategoria();
+        return ResponseEntity.ok(resultado);
+    }
+
+    // 15. RELATÓRIO FERRAMENTAS COM ESTOQUE BAIXO (GET)
+    @GetMapping("/relatorios/estoque-baixo")
+    public ResponseEntity<List<Ferramenta>> getFerramentasComEstoqueBaixo() {
+        List<Ferramenta> todasFerramentas = ferramentaRepository.findAllWithCategoria();
+        List<Ferramenta> estoqueBaixo = todasFerramentas.stream()
+                .filter(f -> {
+                    Integer estoqueAtual = f.getQuantidadeEstoque() != null ? f.getQuantidadeEstoque() : 0;
+                    Integer estoqueMinimo = f.getQuantidadeMinimaEstoque() != null ? f.getQuantidadeMinimaEstoque() : 0;
+                    return estoqueAtual <= estoqueMinimo;
+                })
+                .toList();
+        return ResponseEntity.ok(estoqueBaixo);
+    }
+
+    // 16. FERRAMENTAS COM PREÇO NEGATIVO (ALERTA)
+    @GetMapping("/preco-negativo")
+    public ResponseEntity<List<Ferramenta>> getFerramentasComPrecoNegativo() {
+        List<Ferramenta> ferramentas = ferramentaRepository.findByPrecoLessThan(0.0);
+        // Carregar categorias manualmente
+        ferramentas.forEach(f -> {
+            if (f.getCategoria() != null && f.getCategoria().getId() != null) {
+                // Forçar carregamento da categoria
+                categoriaService.findById(f.getCategoria().getId()).ifPresent(f::setCategoria);
+            }
+        });
+        return ResponseEntity.ok(ferramentas);
     }
 }

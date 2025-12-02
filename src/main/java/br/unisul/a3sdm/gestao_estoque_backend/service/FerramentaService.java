@@ -84,14 +84,10 @@ public class FerramentaService {
      * @return Ferramenta atualizada.
      */
     @Transactional
-    public Ferramenta devolverFerramenta (Long id) {
-        // Usa a logica de aumentar estoque
-        this.aumentarEstoque (id);
-
-        // Retorna a ferramenta atualizada para o Controller
+    public Ferramenta devolverFerramenta(Long id) {
+        aumentarEstoque(id); // Reutiliza o método existente
         return repository.findById(id)
-                .orElseThrow(() -> new
-                        IllegalArgumentException("Ferramenta não encontrada após devolução."));
+                .orElseThrow(() -> new RuntimeException("Ferramenta não encontrada com ID: " + id));
     }
 
     // MÉTODOS DE ALERTA E RELATÓRIO
