@@ -31,8 +31,8 @@ public class FerramentaController {
     private final CategoriaService categoriaService;
 
     public FerramentaController(FerramentaRepository ferramentaRepository,
-                                FerramentaService ferramentaService,
-                                CategoriaService categoriaService) {
+                                 FerramentaService ferramentaService,
+                                 CategoriaService categoriaService) {
         this.ferramentaRepository = ferramentaRepository;
         this.ferramentaService = ferramentaService;
         this.categoriaService = categoriaService;
@@ -63,14 +63,13 @@ public class FerramentaController {
                     return ResponseEntity.badRequest().body("Categoria não encontrada com nome: " + nomeCategoria);
                 }
             } else {
-                 ferramenta.setCategoria(null);
+                ferramenta.setCategoria(null);
             }
 
             Ferramenta savedFerramenta = ferramentaRepository.save(ferramenta);
             return ResponseEntity.status(HttpStatus.CREATED).body(savedFerramenta);
 
         } catch (Exception e) {
-            // Mensagem de erro
             System.err.println("Erro no cadastro de Ferramenta: " + e.getMessage());
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -89,7 +88,7 @@ public class FerramentaController {
 
             Ferramenta ferramenta = ferramentaExistente.get();
 
-            // Atualiza os campos básicos
+            // Atualiza campos
             if (ferramentaAtualizada.getNome() != null) {
                 ferramenta.setNome(ferramentaAtualizada.getNome());
             }
@@ -103,6 +102,7 @@ public class FerramentaController {
                 ferramenta.setPreco(ferramentaAtualizada.getPreco());
             }
             
+            // Atualiza quantidades
             if (ferramentaAtualizada.getQuantidadeEstoque() != null) {
                 ferramenta.setQuantidadeEstoque(ferramentaAtualizada.getQuantidadeEstoque());
             }
@@ -116,7 +116,7 @@ public class FerramentaController {
                 ferramenta.setDisponivel(ferramentaAtualizada.getDisponivel());
             }
 
-            // Validação e atualização da categoria
+            // VALIDAÇÃO CRÍTICA DE CATEGORIA
             if (ferramentaAtualizada.getCategoria() != null && ferramentaAtualizada.getCategoria().getNome() != null) {
                 String nomeCategoria = ferramentaAtualizada.getCategoria().getNome();
                 Optional<Categoria> categoriaExistente = categoriaService.findByNome(nomeCategoria); 
@@ -139,7 +139,7 @@ public class FerramentaController {
                     .body("Erro ao atualizar ferramenta: " + e.getMessage());
         }
     }
-    
+
     // 3. REGISTRAR DEVOLUÇÃO (PUT) 
     @PutMapping("/devolver/{id}")
     public ResponseEntity<?> registrarDevolucao(@PathVariable Long id) {
